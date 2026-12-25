@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Blockkarte</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&display=swap');
+html,body{height:100%;margin:0}
+body{font-family:'Pixelify Sans',monospace}
+#map{position:absolute;inset:0;background:#6a9a45}
+.title{position:absolute;z-index:1000;left:10px;top:calc(10px + env(safe-area-inset-top));font-size:24px;font-weight:700;color:#fff;text-shadow:3px 3px #222;padding:8px 14px;background:#5da33a;border-bottom:10px solid #7a5232;box-shadow:0 0 0 3px #111}
+.bar{position:absolute;z-index:1000;left:10px;right:10px;max-width:460px;margin:auto;bottom:calc(30px + env(safe-area-inset-bottom));background:#c6c6c6;padding:10px;border:4px solid;border-color:#fff #555 #555 #fff;box-shadow:0 0 0 3px #111}
+.row{display:flex;gap:8px;margin-top:8px}
+input,button{font:500 17px 'Pixelify Sans',monospace;padding:10px 6px;min-width:0;border-radius:0}
+input{flex:1;background:#111;color:#fff;border:3px solid #777;padding-left:10px}
+button{flex:1;cursor:pointer;background:#777;color:#fff;text-shadow:2px 2px #222;border:3px solid;border-color:#bbb #444 #444 #bbb;box-shadow:0 0 0 2px #111}
+button:active{border-color:#444 #bbb #bbb #444}
+button:focus-visible,input:focus-visible{outline:3px solid #ffe14d}
+button[aria-pressed=true]{background:#4f9a2f;border-color:#8fd66a #2f6119 #2f6119 #8fd66a}
+form{display:flex;gap:8px}form button{flex:0 0 auto;padding-inline:12px}
+#msg{font-size:14px;color:#222;margin-top:6px}#msg:empty{display:none}
+.nacht .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9)}
+.retro .leaflet-tile-pane{filter:sepia(.8) contrast(1.1)}
+.bloecke .leaflet-tile{image-rendering:pixelated;filter:saturate(1.8) contrast(1.15)}
+</style></head><body>
+<div id="map"></div>
+<div class="title">Blockkarte</div>
+<div class="bar">
+<form id="f"><input id="q" placeholder="Straße oder Ort suchen" aria-label="Suche"><button>Suchen</button></form>
+<div class="row">
+<button data-d="bloecke">Blöcke</button><button data-d="normal">Normal</button><button data-d="nacht">Nacht</button><button data-d="retro">Retro</button>
+</div>
+<div class="row"><button id="me">Mein Standort</button></div>
+<div id="msg" role="status"></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const map=L.map('map',{zoomControl:false}).setView([49.199,8.117],16);
+const url='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const attr='© OpenStreetMap-Mitwirkende';
+const Pixel=L.GridLayer.extend({createTile(c,done){
+  const out=document.createElement('canvas');out.width=out.height=256;
+  const img=new Image();
+  img.onload=()=>{const s=document.createElement('canvas');s.width=s.height=80;
+    s.getContext('2d').drawImage(img,0,0,80,80);
+    const x=out.getContext('2d');x.imageSmoothingEnabled=false;x.drawImage(s,0,0,256,256);done(null,out)};
+  img.onerror=e=>done(e,out);
+  img.src=L.Util.template(url,c);
+  return out}});
+const normal=L.tileLayer(url,{maxZoom:19,attribution:attr});
+const pixel=new Pixel({maxZoom:19,attribution:attr});
+function design(d){
+  map.removeLayer(normal);map.removeLayer(pixel);
+  (d==='bloecke'?pixel:normal).addTo(map);
+  map.getContainer().classList.remove('bloecke','nacht','retro');
+  map.getContainer().classList.add(d);
+  document.querySelectorAll('[data-d]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===d));
+}
+document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>design(b.dataset.d));
+design('bloecke');
+const msg=document.getElementById('msg');
+let pin,dot;
+document.getElementById('f').onsubmit=async e=>{
+  e.preventDefault();const q=document.getElementById('q').value.trim();if(!q)return;
+  msg.textContent='Suche läuft …';
+  try{
+    const r=await(await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q))).json();
+    if(!r.length){msg.textContent='Nichts gefunden. Schreib den Ort dazu.';return}
+    const p=[+r[0].lat,+r[0].lon];if(pin)pin.remove();
+    pin=L.circleMarker(p,{radius:9,color:'#c00'}).addTo(map);map.setView(p,17);msg.textContent=r[0].display_name;
+  }catch{msg.textContent='Suche fehlgeschlagen. Prüfe deine Internetverbindung.'}
+};
+document.getElementById('me').onclick=()=>map.locate({setView:true,maxZoom:17});
+map.on('locationfound',e=>{if(dot)dot.remove();dot=L.circleMarker(e.latlng,{radius:9,color:'#fff',fillColor:'#2f7df6',fillOpacity:1}).addTo(map)});
+map.on('locationerror',()=>msg.textContent='Standort nicht verfügbar. Erlaube den Zugriff im Browser.');
+</script></body></html>
